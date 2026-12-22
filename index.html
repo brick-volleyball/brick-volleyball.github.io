@@ -52,7 +52,7 @@
 
 <!-- ============================================================
      BRICK ホームページ
-     最終更新日時: 2026年12月22日 10:00
+     最終更新日時: 2026年12月22日 13:50
      ------------------------------------------------------------
      文言・数値は content.js にすべて集約しています。
      このHTML/CSSは編集せず、content.js の値だけ書き換えれば
@@ -97,6 +97,12 @@
      「情報更新」から「大会結果」に変更（優勝:LEVEL/準優勝:BRICK/
      3位:無敗の予定）。バッジも「UPDATE」→「RESULT」に変更。
      リンク先(/brick-level-cup.html)は変更なし、結果の詳細はそちらに掲載。
+
+     【2026-12-22 追記(2)】
+     VSAP限定ウェア第2弾（ポロシャツ・長袖T・半袖T、全9カラー）の告知バナーを
+     告知バナーの先頭に追加。リンク先は /vsap/。色違いの variant-c（黄系）を新設。
+     募集終了後は、このバナーブロックごと削除してください。
+     （13:50 バナーに「締切1/17」を追記）
 
      ★このHTML自体を編集した場合も、上の「最終更新日時」を
        書き換えてください。
@@ -258,6 +264,12 @@
   }
   .announce-bar.variant-b:hover{ background: rgba(232,112,58,0.18); }
   .announce-bar.variant-b .announce-badge{ background: var(--navy); }
+  .announce-bar.variant-c{
+    background: rgba(255,200,87,0.22);
+    border-bottom-color: var(--yellow);
+  }
+  .announce-bar.variant-c:hover{ background: rgba(255,200,87,0.40); }
+  .announce-bar.variant-c .announce-badge{ background: var(--turquoise-deep); }
   @media (max-width: 480px){
     .announce-bar{ font-size: 12.5px; padding: 10px 14px; }
   }
@@ -832,6 +844,12 @@
 </nav>
 
 <div class="announce-stack">
+  <!-- VSAP限定ウェア第2弾 告知バナー(2026-12-22追加。募集終了後は、このブロックごと削除してください) -->
+  <a href="/vsap/" class="announce-bar variant-c">
+    <span class="announce-badge">受付中</span>
+    <span>VSAP限定ウェア第2弾！ポロシャツ・長袖T・半袖T（全9カラー）の受注販売を開始しました 締切1/17</span>
+    <span class="announce-arrow">→</span>
+  </a>
   <!-- 大会告知バナー(2026-09-14追加 / 2026-10-02 文言を「情報更新」に変更 /
        2026-12-22 大会終了に伴い「大会結果」に変更。
        告知として役目を終えたら、このブロックごと削除してください) -->
@@ -1038,7 +1056,7 @@
     <p class="footer-copy" data-field="footer_copy"></p>
     <p class="footer-copy" data-field="site_updated_at" style="opacity:0.6;"></p>
     <!-- HTML自体の更新日時。このHTMLを編集したら、上部コメントの最終更新日時と合わせて書き換える -->
-    <p class="footer-copy" id="html-version" style="opacity:0.6;">HTML ver. 2026-12-22 10:00</p>
+    <p class="footer-copy" id="html-version" style="opacity:0.6;">HTML ver. 2026-12-22 13:50</p>
   </div>
 </footer>
 
