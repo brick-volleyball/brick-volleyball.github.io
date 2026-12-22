@@ -17,7 +17,7 @@
 
 <!-- ============================================================
      VSAP限定ウェア 受注販売ページ（第2弾：ポロシャツ／長袖Tシャツ／半袖Tシャツ）
-     最終更新日時: 2026-12-22 13:50 JST
+     最終更新日時: 2026-12-22 15:30 JST
      ------------------------------------------------------------
      ★更新するのは、下の <script> 内の「CONFIG」と「PRODUCTS」だけです。
        HTML/CSSは触らなくても、締切・スケジュール・商品・価格・カラー・
@@ -46,6 +46,11 @@
      長袖T¥3,800 / 半袖T¥3,300、各3カラー、SS〜3Lのサイズ表、カラー別画像を反映。
      カラー名をタップすると商品画像がそのカラーに切り替わる機能を追加。
      【2026-12-22(2)】締切を2027年1月17日、出荷開始を2月下旬に設定。
+     【2026-12-22(3)】BRICKサポーター向けに複数チーム対応。
+       ?team=キー でチームを切り替え（チーム情報は teams.js で管理）。
+       キーなし → BRICK。teams.js に無い/停止中のキー → 注文不可の案内を表示。
+       チーム名・宛先・戻るボタン・フッター・注文文面がチームごとに切り替わる。
+       フッターに「Powered by BRICK」を表示。
 
      ★このHTMLを編集した場合は、上の「最終更新日時」と、
        CONFIG.version（画面最下部に表示）の両方を書き換えてください。
@@ -319,6 +324,13 @@
     font-size: 12px; color: var(--paper-faint); line-height: 1.9; text-align: center;
   }
   footer .brand-mark{ font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--paper); margin-bottom: 6px; }
+  footer .powered{ margin-top: 10px; font-size: 11.5px; }
+  footer .powered a{ color: var(--mint); text-decoration: none; font-weight: 700; }
+  .closed{
+    margin-top: 26px; border: 1.5px solid var(--flame); border-radius: 16px;
+    padding: 18px 20px; background: rgba(255,122,61,0.08); font-size: 13.5px; line-height: 1.8;
+  }
+  .closed b{ color: var(--flame); display:block; font-size: 15px; margin-bottom: 4px; }
   footer .version{ margin-top: 10px; font-size: 11px; opacity: 0.6; }
 </style>
 </head>
@@ -326,16 +338,22 @@
 
 <div class="topbar">
   <div class="brand"><span class="dot"></span>VSAP</div>
-  <a class="back" href="https://brick-volleyball.github.io/">← BRICKへ戻る</a>
+  <a class="back" id="back-link" href="https://brick-volleyball.github.io/">← BRICKへ戻る</a>
 </div>
 
 <div class="wrap">
 
   <section class="hero">
-    <div class="hero-eyebrow">Limited Order · BRICK × Oriental Witches</div>
+    <div class="hero-eyebrow" id="hero-eyebrow">Limited Order · BRICK × Oriental Witches</div>
     <h1>VSAP<span class="sub-line">限定ウェア<span class="accent">受注販売</span></span></h1>
     <p class="lede" id="hero-lede"></p>
   </section>
+
+  <!-- teams.js に無い / 停止中のチームキーで開かれた場合に表示 -->
+  <div class="closed" id="closed" hidden>
+    <b>このページは現在ご利用いただけません</b>
+    リンク先のチームでの受付は終了しているか、URLが正しくない可能性があります。お申し込みを希望される場合は、ご所属のチームへ直接お問い合わせください。
+  </div>
 
   <div class="deadline">
     <div class="icon">
@@ -370,7 +388,7 @@
     <div class="look-grid" id="look-grid"></div>
   </section>
 
-  <section class="order">
+  <section class="order" id="order-section">
     <div class="section-label">Order</div>
     <h2 class="section-title">メール・インスタDMでお申し込み</h2>
     <p class="lede" style="margin-top:-8px;">アイテムを選んで「注文リストに追加」→ 必要な分だけ追加したら、メールかインスタDMのどちらかでお申し込みください。</p>
@@ -426,7 +444,7 @@
           <label for="dm-text">送信する文章（コピーできなかった場合は、長押しで全選択してコピーしてください）</label>
           <textarea id="dm-text" readonly></textarea>
         </div>
-        <a class="btn btn-dm" id="dm-open" href="#" target="_blank" rel="noopener">BRICKのDM画面を開く</a>
+        <a class="btn btn-dm" id="dm-open" href="#" target="_blank" rel="noopener"><span id="dm-open-label">BRICK</span>のDM画面を開く</a>
       </div>
 
       <div class="order-hint" id="order-hint"></div>
@@ -434,10 +452,11 @@
   </section>
 
   <footer>
-    <div class="brand-mark">VSAP × BRICK</div>
+    <div class="brand-mark" id="brand-mark">VSAP × BRICK</div>
     VSAPは Oriental Witches がバレーボールチームを支援するプロジェクトです。<br>
-    BRICK バレーボールチーム(滋賀県長浜市)が本プロジェクトに賛同し、販売を行っています。<br>
+    <span id="team-credit">BRICK バレーボールチーム(滋賀県長浜市)が本プロジェクトに賛同し、販売を行っています。</span><br>
     お問い合わせ: <a id="footer-mail" href="#"></a> ／ Instagram: <a id="footer-insta" href="#" target="_blank" rel="noopener"></a>
+    <div class="powered">Order page powered by <a href="https://brick-volleyball.github.io/" target="_blank" rel="noopener">BRICK</a>(滋賀県長浜市のバレーボールチーム)</div>
     <div class="version" id="version"></div>
   </footer>
 
@@ -445,6 +464,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="teams.js?v=20261222"></script>
 <script>
 /* ================================================================
    ここから下の CONFIG / PRODUCTS / LOOKS を書き換えるだけでOK
@@ -452,7 +472,7 @@
 
 var CONFIG = {
   // 画面最下部に表示するバージョン（HTMLを更新したら書き換える）
-  version: "2026-12-22 13:50",
+  version: "2026-12-22 15:30",
 
   // ヒーローの説明文
   lede: "「VSAP」は、バレーボールウェアブランド Oriental Witches がバレーボールチームを支援するために展開するプロジェクト。定期的に限定デザインのウェアを企画し、チームごとに販売した売上をチームへ還元する仕組みです。第2弾はボタンダウンドライフィットポロシャツ、ドライフィット長袖Tシャツ、ドライフィット半袖Tシャツの全3型・全9カラーを受注生産で販売します。数量限定、この募集期間内のみのお申し込みです。",
@@ -471,8 +491,8 @@ var CONFIG = {
   // アイテム一覧の先頭に出す全カラー一覧画像（不要なら "" にする）
   lineupImage: "assets/lineup-all.jpg",
 
-  email: "brick.volley@gmail.com",
-  instagram: "brick_volley"   // @ は付けない
+  // 宛先などチームごとの情報は teams.js で管理（?team= で切り替え）
+  defaultTeam: "brick"
 };
 
 // 商品一覧。price を null にすると「価格未定」表示になります
@@ -539,21 +559,44 @@ var LOOKS = [];
   function $(id){ return document.getElementById(id); }
   function yen(n){ return "¥" + n.toLocaleString(); }
   var deadlineText = CONFIG.deadline === "未定" ? "応募締切 未定(決まり次第お知らせします)" : "応募締切 " + CONFIG.deadline + "まで";
-  var instaUrl = "https://www.instagram.com/" + CONFIG.instagram + "/";
-  var dmUrl = "https://ig.me/m/" + CONFIG.instagram;
+
+  // ---- チーム判定（?team=キー。なしなら defaultTeam） ----
+  var TEAMS = (typeof VSAP_TEAMS === "object" && VSAP_TEAMS) ? VSAP_TEAMS : {};
+  var key = (new URLSearchParams(location.search).get("team") || CONFIG.defaultTeam).trim().toLowerCase();
+  var TEAM = TEAMS.hasOwnProperty(key) ? TEAMS[key] : null;
+  var available = !!(TEAM && TEAM.active !== false && TEAM.email && TEAM.instagram);
+  if (!available) TEAM = TEAMS[CONFIG.defaultTeam] || { name: "BRICK", email: "", instagram: "brick_volley" };
+  console.log("[VSAP] team:", key, "available:", available);
+
+  var instaUrl = "https://www.instagram.com/" + TEAM.instagram + "/";
+  var dmUrl = "https://ig.me/m/" + TEAM.instagram;
+
+  // チーム名を各所に反映
+  document.title = "VSAP限定ウェア 受注販売 | " + TEAM.name;
+  $("hero-eyebrow").textContent = "Limited Order · " + TEAM.name + " × Oriental Witches";
+  $("brand-mark").textContent = "VSAP × " + TEAM.name;
+  $("team-credit").textContent = TEAM.name + (TEAM.area ? "(" + TEAM.area + ")" : "") + " が本プロジェクトに賛同し、販売を行っています。";
+  $("back-link").textContent = "← " + TEAM.name + "へ戻る";
+  $("back-link").href = TEAM.url || instaUrl;
+  $("dm-open-label").textContent = TEAM.name;
+  if (!available){
+    $("closed").hidden = false;
+    $("order-section").hidden = true;
+    $("team-credit").textContent = "";
+  }
 
   // ---- 固定テキスト ----
   $("hero-lede").textContent = CONFIG.lede;
   $("deadline-k").textContent = deadlineText;
   $("deadline-v").textContent = CONFIG.deadlineNote;
-  $("footer-mail").textContent = CONFIG.email;
-  $("footer-mail").href = "mailto:" + CONFIG.email;
-  $("footer-insta").textContent = "@" + CONFIG.instagram;
+  $("footer-mail").textContent = TEAM.email;
+  $("footer-mail").href = "mailto:" + TEAM.email;
+  $("footer-insta").textContent = "@" + TEAM.instagram;
   $("footer-insta").href = instaUrl;
   $("dm-open").href = dmUrl;
   $("version").textContent = "ver. " + CONFIG.version;
   $("order-hint").textContent =
-    "メール送信先: " + CONFIG.email + " ／ インスタ: @" + CONFIG.instagram +
+    "メール送信先: " + TEAM.email + " ／ インスタ: @" + TEAM.instagram +
     " ／ どちらか一方でお申し込みください。" + deadlineText + "。";
 
   if (CONFIG.lineupImage){
@@ -748,6 +791,7 @@ var LOOKS = [];
       name: name,
       body:
         "VSAP限定ウェア 注文申し込み\n\n" +
+        "販売チーム: " + TEAM.name + "\n" +
         "お名前: " + name + "\n\n" +
         "【注文内容】\n" + lines + "\n\n" +
         "合計金額(税込): " + totalText() + "\n\n" +
@@ -760,7 +804,8 @@ var LOOKS = [];
   $("btn-mail").addEventListener("click", function(){
     if (!cart.length) return;
     var o = buildOrderText();
-    window.location.href = "mailto:" + CONFIG.email +
+    if (!available) return;
+    window.location.href = "mailto:" + TEAM.email +
       "?subject=" + encodeURIComponent("【VSAP限定ウェア】注文申し込み(" + o.name + ")") +
       "&body=" + encodeURIComponent(o.body);
   });
