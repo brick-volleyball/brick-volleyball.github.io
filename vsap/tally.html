@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>BRICK VSAP 注文集計</title>
+<!-- ============================================================
+     BRICK 専用 VSAP 注文集計ツール（/vsap/tally.html）
+     最終更新日時: 2026-12-23 10:50 JST
+     ・BRICK内部用。サイト内のどこからもリンクしない・検索にも出さない（noindex）。
+     ・「販売チーム」が BRICK 以外の注文文を貼り付けたときは確認を出す。
+     ------------------------------------------------------------
+     ・受注ページから届いた注文文（メール本文 / インスタDM）を貼り付けて「取り込む」。
+       アイテム・カラー・サイズ・数量・お名前・合計金額を自動で読み取る。
+     ・口頭やLINEで受けた注文は「手入力で追加」から登録できる。
+     ・集計表: アイテムごとに カラー×サイズ の枚数、合計枚数・金額、入金済/未入金。
+     ・発注用テキストのコピー、CSV出力（Excel用）。
+     ・データはこのブラウザの中だけに保存（サーバーには送らない）。
+       別の端末に移す・消える前に備える時は「バックアップ保存」→「バックアップ読込」。
+     ・商品が変わったら、下の <script> 内 PRODUCTS を受注ページと同じ内容に直す。
+
+     ★このHTMLを編集した場合は、上の「最終更新日時」と
+       VERSION（画面最下部に表示）の両方を書き換えてください。
+     ============================================================ -->
+<style>
+  :root{
+    color-scheme: dark;
+    --ink:#111216; --panel:#1a1b21; --panel2:#212229;
+    --line: rgba(243,241,236,0.12); --line-strong: rgba(243,241,236,0.22);
+    --paper:#F3F1EC; --dim: rgba(243,241,236,0.66); --faint: rgba(243,241,236,0.42);
+    --mint:#4FE3C4; --mint-deep:#2FBF9F; --lavender:#A78BFA; --flame:#FF7A3D;
+  }
+  *{ box-sizing: border-box; }
+  body{ margin:0; background: var(--ink); color: var(--paper);
+    font-family: "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; -webkit-font-smoothing: antialiased; }
+  .wrap{ max-width: 920px; margin: 0 auto; padding: 20px 16px 80px; }
+  h1{ font-size: 22px; margin: 6px 0 4px; }
+  .sub{ font-size: 12.5px; color: var(--faint); margin: 0 0 18px; line-height: 1.7; }
+  .label{ font-size: 11.5px; font-weight: 700; letter-spacing: .14em; color: var(--lavender); margin: 28px 0 8px; }
+  .panel{ background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  textarea, input, select{
+    width: 100%; background: var(--panel2); color: var(--paper); border: 1px solid var(--line-strong);
+    border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px;
+  }
+  textarea{ min-height: 150px; font-size: 13px; line-height: 1.6; resize: vertical; }
+  textarea:focus, input:focus, select:focus{ outline: 2px solid var(--mint); outline-offset: 1px; }
+  .btn{ border: none; border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .btn-main{ background: var(--mint); color: #0a0a0d; }
+  .btn-main:hover{ background: var(--mint-deep); }
+  .btn-sub{ background: var(--panel2); color: var(--paper); border: 1px solid var(--line-strong); }
+  .btn-sub:hover{ border-color: var(--mint); color: var(--mint); }
+  .btn-danger{ background: none; color: var(--faint); border: 1px solid var(--line-strong); }
+  .btn-danger:hover{ color: var(--flame); border-color: var(--flame); }
+  .row{ display:flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .grid4{ display:grid; grid-template-columns: 2fr 1fr 1fr 80px; gap: 8px; }
+  .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  @media (max-width: 600px){ .grid4{ grid-template-columns: 1fr 1fr; } .grid2{ grid-template-columns: 1fr; } }
+  .msg{ font-size: 13px; margin-top: 10px; line-height: 1.6; }
+  .msg.ok{ color: var(--mint); } .msg.ng{ color: var(--flame); }
+  .preview{ margin-top: 10px; font-size: 13px; border: 1px dashed var(--line-strong); border-radius: 10px; padding: 10px 12px; line-height: 1.7; }
+
+  /* summary */
+  .kpis{ display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 600px){ .kpis{ grid-template-columns: repeat(2, 1fr); } }
+  .kpi{ background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .kpi .k{ font-size: 11.5px; color: var(--faint); font-weight: 700; }
+  .kpi .v{ font-size: 22px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .v.mint{ color: var(--mint); } .kpi .v.flame{ color: var(--flame); }
+
+  .prod{ margin-top: 14px; }
+  .prod h3{ font-size: 15px; margin: 0 0 8px; display:flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .prod h3 span{ font-size: 12.5px; color: var(--dim); font-weight: 700; }
+  .scroll{ overflow-x: auto; }
+  table{ border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td{ border-bottom: 1px solid var(--line); padding: 7px 6px; text-align: right; white-space: nowrap; }
+  th{ color: var(--faint); font-size: 11.5px; }
+  th:first-child, td:first-child{ text-align: left; }
+  td.zero{ color: rgba(243,241,236,0.2); }
+  tr.total td{ font-weight: 800; border-top: 1px solid var(--line-strong); }
+  td .sw{ display:inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(255,255,255,.25); }
+
+  /* orders */
+  .order{ border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .order:last-child{ border-bottom: none; }
+  .order-head{ display:flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .order-name{ font-weight: 800; font-size: 15px; }
+  .order-meta{ font-size: 12px; color: var(--faint); }
+  .order-items{ font-size: 13px; color: var(--dim); margin-top: 6px; line-height: 1.7; }
+  .paid{ display:flex; align-items:center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; user-select: none; }
+  .paid input{ width: 18px; height: 18px; accent-color: var(--mint); }
+  .pill{ font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+  .pill.ok{ background: rgba(79,227,196,.15); color: var(--mint); }
+  .pill.ng{ background: rgba(255,122,61,.15); color: var(--flame); }
+  .memo{ margin-top: 6px; font-size: 12.5px; padding: 7px 10px; }
+  .filter{ display:flex; gap: 6px; flex-wrap: wrap; }
+  .filter button{ font-size: 12.5px; padding: 6px 12px; }
+  .filter button.on{ border-color: var(--mint); color: var(--mint); }
+  .empty{ color: var(--faint); font-size: 13px; padding: 8px 0; }
+  .toast{ position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--paper); color: #0a0a0d;
+    font-weight: 700; font-size: 13px; padding: 9px 16px; border-radius: 999px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show{ opacity: 1; }
+  .version{ margin-top: 40px; text-align: center; font-size: 11px; color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BRICK ／ VSAP 注文集計</h1>
+  <p class="sub">届いた注文文を貼り付けると、アイテム・カラー・サイズごとの枚数を自動で集計します。データはこの端末のブラウザにだけ保存されます（定期的に「バックアップ保存」をおすすめします）。</p>
+
+  <div class="label">1. 注文を取り込む</div>
+  <div class="panel">
+    <textarea id="paste" placeholder="受注ページから届いたメール本文 / インスタDMの文章を、そのまま貼り付けてください。&#10;（複数件をまとめて貼り付けてもOK）"></textarea>
+    <div class="row">
+      <button class="btn btn-main" id="btn-import" type="button">取り込む</button>
+      <button class="btn btn-sub" id="btn-clear-paste" type="button">クリア</button>
+    </div>
+    <div class="msg" id="import-msg"></div>
+  </div>
+
+  <details style="margin-top:12px;">
+    <summary style="cursor:pointer; font-size:13.5px; font-weight:700; color:var(--dim);">＋ 手入力で追加（LINEや口頭で受けた注文）</summary>
+    <div class="panel" style="margin-top:8px;">
+      <div class="grid2">
+        <input id="m-name" placeholder="お名前">
+        <input id="m-memo" placeholder="メモ（支払方法など・任意）">
+      </div>
+      <div class="grid4" style="margin-top:8px;">
+        <select id="m-item"></select>
+        <select id="m-color"></select>
+        <select id="m-size"></select>
+        <input id="m-qty" type="number" min="1" value="1" inputmode="numeric">
+      </div>
+      <div class="row">
+        <button class="btn btn-sub" id="m-add-line" type="button">＋ この行を追加</button>
+        <button class="btn btn-main" id="m-save" type="button">注文として登録</button>
+      </div>
+      <div class="preview" id="m-preview">まだ行がありません</div>
+    </div>
+  </details>
+
+  <div class="label">2. 集計</div>
+  <div class="kpis">
+    <div class="kpi"><div class="k">注文件数</div><div class="v" id="k-orders">0</div></div>
+    <div class="kpi"><div class="k">合計枚数</div><div class="v" id="k-qty">0</div></div>
+    <div class="kpi"><div class="k">入金済</div><div class="v mint" id="k-paid">¥0</div></div>
+    <div class="kpi"><div class="k">未入金</div><div class="v flame" id="k-unpaid">¥0</div></div>
+  </div>
+  <div class="row" style="margin-top:12px;">
+    <label class="paid"><input type="checkbox" id="only-paid">入金済の注文だけで集計する</label>
+  </div>
+  <div id="summary"></div>
+  <div class="row">
+    <button class="btn btn-sub" id="btn-copy-order" type="button">発注用テキストをコピー</button>
+    <button class="btn btn-sub" id="btn-csv" type="button">CSV出力（Excel用）</button>
+  </div>
+
+  <div class="label">3. 注文一覧</div>
+  <div class="panel">
+    <div class="filter" id="filter">
+      <button class="btn btn-sub on" data-f="all" type="button">すべて</button>
+      <button class="btn btn-sub" data-f="unpaid" type="button">未入金</button>
+      <button class="btn btn-sub" data-f="paid" type="button">入金済</button>
+    </div>
+    <div id="orders"></div>
+  </div>
+
+  <div class="label">データ管理</div>
+  <div class="row">
+    <button class="btn btn-sub" id="btn-backup" type="button">バックアップ保存</button>
+    <button class="btn btn-sub" id="btn-restore" type="button">バックアップ読込</button>
+    <input type="file" id="restore-file" accept=".json,application/json" hidden>
+    <button class="btn btn-danger" id="btn-reset" type="button">すべて削除</button>
+  </div>
+
+  <div class="version" id="version"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+var VERSION = "2026-12-23 10:50";
+var MY_TEAM = "BRICK";   // この名前以外の「販売チーム」の注文は確認を出す
+
+// 受注ページと同じ商品構成（変わったらここを直す）
+var PRODUCTS = [
+  { name: "ボタンダウンドライフィットポロシャツ", short: "ポロ", price: 4000,
+    colors: [["メトロブルー","#1B2D66"],["バーガンディ","#6E0F10"],["ブラック","#111111"]] },
+  { name: "ドライフィット長袖Tシャツ", short: "長袖T", price: 3800,
+    colors: [["ミントグリーン","#7FC8B5"],["ネイビー","#1E2A52"],["ライトブルー","#D3ECF8"]] },
+  { name: "ドライフィット半袖Tシャツ", short: "半袖T", price: 3300,
+    colors: [["ブラック","#111111"],["コヨーテ","#9C6923"],["ブライトグリーン","#0AA33C"]] }
+];
+var SIZES = ["SS","S","M","L","LL","3L"];
+
+(function(){
+  var KEY = "vsap-tally-v1";
+  function $(id){ return document.getElementById(id); }
+  function yen(n){ return "¥" + (n || 0).toLocaleString(); }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+  function toast(m){ var t=$("toast"); t.textContent=m; t.classList.add("show"); setTimeout(function(){ t.classList.remove("show"); }, 2000); }
+  $("version").textContent = "ver. " + VERSION;
+
+  // ---- 保存 ----
+  var state = { orders: [] };
+  try { var raw = localStorage.getItem(KEY); if (raw) state = JSON.parse(raw); } catch(e){ console.warn("load failed", e); }
+  if (!state.orders) state.orders = [];
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch(e){ toast("保存できませんでした（ブラウザの設定を確認してください）"); }
+  }
+
+  function findProduct(name){
+    var n = String(name).trim();
+    return PRODUCTS.filter(function(p){ return p.name === n; })[0] ||
+           PRODUCTS.filter(function(p){ return n.indexOf(p.name) >= 0 || p.name.indexOf(n) >= 0; })[0] || null;
+  }
+  function norm(s){ return String(s).replace(/[\uFF01-\uFF5E]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g," "); }
+  function hash(s){ var h=0; for (var i=0;i<s.length;i++){ h=(h*31 + s.charCodeAt(i))|0; } return String(h); }
+
+  // ---- 注文文の読み取り ----
+  // 受注ページの形式: 「1. 商品名 / カラー: ◯ / サイズ: ◯ / 数量: ◯枚 / 小計: ◯」
+  function parseBlock(text){
+    var t = norm(text);
+    var nameM = t.match(/お名前\s*[:：]\s*(.+)/);
+    var teamM = t.match(/販売チーム\s*[:：]\s*(.+)/);
+    var payM  = t.match(/お支払い予定日・お支払い方法\s*[:：]\s*(.+)/);
+    var items = [], bad = [];
+    t.split(/\r?\n/).forEach(function(line){
+      var m = line.match(/^\s*\d+\s*[.．]\s*(.+?)\s*[\/／]\s*カラー\s*[:：]\s*(.+?)\s*[\/／]\s*サイズ\s*[:：]\s*(.+?)\s*[\/／]\s*数量\s*[:：]\s*(\d+)/);
+      if (!m) return;
+      var p = findProduct(m[1]);
+      if (!p){ bad.push(m[1]); return; }
+      items.push({ product: p.name, color: m[2].trim(), size: m[3].trim().toUpperCase(), qty: parseInt(m[4],10) });
+    });
+    var name = nameM ? nameM[1].trim() : "";
+    if (/ここにお名前/.test(name)) name = "";
+    var pay = payM ? payM[1].trim() : "";
+    if (/ここにお支払い/.test(pay)) pay = "";
+    return { name: name, team: teamM ? teamM[1].trim() : "", memo: pay, items: items, bad: bad };
+  }
+
+  $("btn-import").addEventListener("click", function(){
+    var text = $("paste").value;
+    if (!text.trim()){ $("import-msg").className="msg ng"; $("import-msg").textContent="文章を貼り付けてください。"; return; }
+    // 「VSAP限定ウェア 注文申し込み」ごとに分割（複数件まとめて貼り付け対応）
+    var blocks = norm(text).split(/(?=VSAP限定ウェア\s*注文)/).filter(function(b){ return /数量\s*[:：]/.test(b); });
+    if (!blocks.length) blocks = [text];
+    var added = 0, dup = 0, msgs = [];
+    blocks.forEach(function(b){
+      var r = parseBlock(b);
+      if (!r.items.length){ msgs.push("注文内容を読み取れない文章がありました。受注ページから届いた文章か確認してください。"); return; }
+      if (r.team && r.team !== MY_TEAM &&
+          !confirm("販売チームが「" + r.team + "」の注文です（" + (r.name || "名前なし") + " さん）。BRICKの集計に入れますか？")){ msgs.push(r.team + " の注文をスキップしました"); return; }
+      var h = hash(JSON.stringify([r.name, r.items]));
+      if (state.orders.some(function(o){ return o.hash === h; })){
+        if (!confirm((r.name || "名前なし") + " さんの同じ内容の注文が登録済みです。重複して登録しますか？")){ dup++; return; }
+      }
+      state.orders.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2,7), hash: h,
+        name: r.name || "（名前なし）", team: r.team, memo: r.memo, items: r.items, paid: false,
+        addedAt: new Date().toISOString(), source: "貼り付け" });
+      added++;
+      if (r.bad.length) msgs.push("商品名を判別できない行を飛ばしました: " + r.bad.join("、"));
+    });
+    save(); render();
+    var el = $("import-msg");
+    if (added){ el.className="msg ok"; el.textContent = added + "件取り込みました。" + (dup ? "（重複" + dup + "件はスキップ）" : "") + (msgs.length ? " ／ " + msgs.join(" ／ ") : ""); $("paste").value=""; }
+    else { el.className="msg ng"; el.textContent = (msgs.join(" ／ ") || "取り込める注文がありませんでした。") + (dup ? "（重複" + dup + "件はスキップ）" : ""); }
+  });
+  $("btn-clear-paste").addEventListener("click", function(){ $("paste").value=""; $("import-msg").textContent=""; });
+
+  // ---- 手入力 ----
+  var mLines = [];
+  PRODUCTS.forEach(function(p){ var o=document.createElement("option"); o.value=p.name; o.textContent=p.name + "(" + yen(p.price) + ")"; $("m-item").appendChild(o); });
+  SIZES.forEach(function(s){ var o=document.createElement("option"); o.value=s; o.textContent=s; $("m-size").appendChild(o); });
+  function syncColors(){
+    var p = findProduct($("m-item").value); $("m-color").innerHTML="";
+    p.colors.forEach(function(c){ var o=document.createElement("option"); o.value=c[0]; o.textContent=c[0]; $("m-color").appendChild(o); });
+  }
+  $("m-item").addEventListener("change", syncColors); syncColors();
+  function renderPreview(){
+    $("m-preview").innerHTML = mLines.length ? mLines.map(function(l,i){ return esc(l.product + " / " + l.color + " / " + l.size + " / " + l.qty + "枚") + ' <a href="#" data-i="'+i+'" style="color:var(--flame)">×</a>'; }).join("<br>") : "まだ行がありません";
+  }
+  $("m-preview").addEventListener("click", function(e){ var i=e.target.getAttribute("data-i"); if (i!==null){ e.preventDefault(); mLines.splice(+i,1); renderPreview(); } });
+  $("m-add-line").addEventListener("click", function(){
+    mLines.push({ product: $("m-item").value, color: $("m-color").value, size: $("m-size").value, qty: Math.max(1, parseInt($("m-qty").value,10)||1) });
+    $("m-qty").value = 1; renderPreview();
+  });
+  $("m-save").addEventListener("click", function(){
+    if (!mLines.length){ toast("先に「この行を追加」で商品を追加してください"); return; }
+    state.orders.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2,7), hash: "",
+      name: $("m-name").value.trim() || "（名前なし）", team: "", memo: $("m-memo").value.trim(),
+      items: mLines.slice(), paid: false, addedAt: new Date().toISOString(), source: "手入力" });
+    mLines = []; $("m-name").value=""; $("m-memo").value=""; renderPreview(); save(); render(); toast("登録しました");
+  });
+
+  // ---- 金額 ----
+  function priceOf(prod){ var p = findProduct(prod); return p ? p.price : 0; }
+  function orderTotal(o){ return o.items.reduce(function(s,it){ return s + priceOf(it.product) * it.qty; }, 0); }
+
+  // ---- 集計 ----
+  function tally(onlyPaid){
+    var t = {};
+    state.orders.forEach(function(o){
+      if (onlyPaid && !o.paid) return;
+      o.items.forEach(function(it){
+        t[it.product] = t[it.product] || {};
+        t[it.product][it.color] = t[it.product][it.color] || {};
+        t[it.product][it.color][it.size] = (t[it.product][it.color][it.size] || 0) + it.qty;
+      });
+    });
+    return t;
+  }
+  function sizesFor(prodTally){
+    var extra = [];
+    Object.keys(prodTally).forEach(function(c){ Object.keys(prodTally[c]).forEach(function(s){ if (SIZES.indexOf(s)<0 && extra.indexOf(s)<0) extra.push(s); }); });
+    return SIZES.concat(extra);
+  }
+  function colorsFor(prodName, prodTally){
+    var p = findProduct(prodName), list = p ? p.colors.map(function(c){ return c[0]; }) : [];
+    Object.keys(prodTally).forEach(function(c){ if (list.indexOf(c)<0) list.push(c); });
+    return list;
+  }
+  function hexOf(prodName, color){ var p=findProduct(prodName); var c = p && p.colors.filter(function(x){ return x[0]===color; })[0]; return c ? c[1] : "#888"; }
+
+  function renderSummary(){
+    var onlyPaid = $("only-paid").checked, t = tally(onlyPaid), html = "";
+    PRODUCTS.forEach(function(p){
+      var pt = t[p.name] || {}, sizes = sizesFor(pt), colors = colorsFor(p.name, pt);
+      var sumBySize = {}, grand = 0;
+      var rows = colors.map(function(c){
+        var rowSum = 0;
+        var cells = sizes.map(function(s){ var n = (pt[c] && pt[c][s]) || 0; rowSum += n; sumBySize[s] = (sumBySize[s]||0) + n; return '<td class="'+(n?"":"zero")+'">'+n+'</td>'; }).join("");
+        grand += rowSum;
+        return '<tr><td><span class="sw" style="background:'+hexOf(p.name,c)+'"></span>'+esc(c)+'</td>'+cells+'<td><b>'+rowSum+'</b></td></tr>';
+      }).join("");
+      var totalRow = '<tr class="total"><td>合計</td>' + sizes.map(function(s){ return '<td>'+(sumBySize[s]||0)+'</td>'; }).join("") + '<td>'+grand+'</td></tr>';
+      html += '<div class="panel prod"><h3>'+esc(p.name)+'<span>'+grand+'枚 ／ '+yen(grand*p.price)+'</span></h3><div class="scroll"><table><tr><th>カラー＼サイズ</th>'
+        + sizes.map(function(s){ return '<th>'+esc(s)+'</th>'; }).join("") + '<th>計</th></tr>' + rows + totalRow + '</table></div></div>';
+    });
+    // 商品一覧に無い商品名（念のため）
+    Object.keys(t).forEach(function(n){ if (!findProduct(n)) html += '<div class="panel prod"><h3>'+esc(n)+'（商品一覧に無い商品）</h3></div>'; });
+    $("summary").innerHTML = html;
+
+    var qty = 0, paid = 0, unpaid = 0;
+    state.orders.forEach(function(o){
+      var n = o.items.reduce(function(s,it){ return s+it.qty; },0), y = orderTotal(o);
+      if (!onlyPaid || o.paid) qty += n;
+      if (o.paid) paid += y; else unpaid += y;
+    });
+    $("k-orders").textContent = state.orders.length;
+    $("k-qty").textContent = qty;
+    $("k-paid").textContent = yen(paid);
+    $("k-unpaid").textContent = yen(unpaid);
+  }
+
+  // ---- 注文一覧 ----
+  var filter = "all";
+  $("filter").addEventListener("click", function(e){
+    var f = e.target.getAttribute("data-f"); if (!f) return;
+    filter = f;
+    $("filter").querySelectorAll("button").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-f")===f); });
+    renderOrders();
+  });
+  function renderOrders(){
+    var list = state.orders.slice().reverse().filter(function(o){ return filter==="all" || (filter==="paid" ? o.paid : !o.paid); });
+    if (!list.length){ $("orders").innerHTML = '<div class="empty">該当する注文はありません。</div>'; return; }
+    $("orders").innerHTML = list.map(function(o){
+      var d = new Date(o.addedAt);
+      var when = (d.getMonth()+1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2,"0");
+      var items = o.items.map(function(it){ var p=findProduct(it.product); return esc((p?p.short:it.product) + " " + it.color + " " + it.size + " ×" + it.qty); }).join("<br>");
+      return '<div class="order" data-id="'+o.id+'"><div class="order-head"><div><span class="order-name">'+esc(o.name)+'</span> '
+        + '<span class="pill '+(o.paid?"ok":"ng")+'">'+(o.paid?"入金済":"未入金")+'</span>'
+        + '<div class="order-meta">'+when+' ／ '+esc(o.source)+(o.team?' ／ '+esc(o.team):'')+' ／ '+yen(orderTotal(o))+'</div></div>'
+        + '<div class="row" style="margin:0"><label class="paid"><input type="checkbox" data-act="paid" '+(o.paid?"checked":"")+'>入金済</label>'
+        + '<button class="btn btn-danger" data-act="del" type="button" style="padding:5px 12px;font-size:12px;">削除</button></div></div>'
+        + '<div class="order-items">'+items+'</div>'
+        + '<input class="memo" data-act="memo" placeholder="メモ（支払方法・受け渡しなど）" value="'+esc(o.memo||"")+'"></div>';
+    }).join("");
+  }
+  $("orders").addEventListener("change", function(e){
+    var box = e.target.closest(".order"); if (!box) return;
+    var o = state.orders.filter(function(x){ return x.id===box.getAttribute("data-id"); })[0]; if (!o) return;
+    var act = e.target.getAttribute("data-act");
+    if (act==="paid"){ o.paid = e.target.checked; save(); render(); }
+    if (act==="memo"){ o.memo = e.target.value; save(); toast("メモを保存しました"); }
+  });
+  $("orders").addEventListener("click", function(e){
+    if (e.target.getAttribute("data-act")!=="del") return;
+    var box = e.target.closest(".order"), id = box.getAttribute("data-id");
+    var o = state.orders.filter(function(x){ return x.id===id; })[0];
+    if (!confirm((o?o.name:"") + " さんの注文を削除しますか？")) return;
+    state.orders = state.orders.filter(function(x){ return x.id!==id; }); save(); render();
+  });
+  $("only-paid").addEventListener("change", renderSummary);
+
+  // ---- 出力 ----
+  function flatRows(){
+    var t = tally($("only-paid").checked), rows = [];
+    PRODUCTS.forEach(function(p){
+      var pt = t[p.name] || {};
+      colorsFor(p.name, pt).forEach(function(c){ sizesFor(pt).forEach(function(s){ var n=(pt[c]&&pt[c][s])||0; if(n) rows.push([p.name,c,s,n]); }); });
+    });
+    return rows;
+  }
+  function copyText(text){
+    if (navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(function(){ toast("コピーしました"); }, function(){ prompt("コピーしてください", text); }); }
+    else prompt("コピーしてください", text);
+  }
+  $("btn-copy-order").addEventListener("click", function(){
+    var t = tally($("only-paid").checked), out = ["VSAP限定ウェア 発注数量" + ($("only-paid").checked ? "（入金済のみ）" : ""), ""];
+    PRODUCTS.forEach(function(p){
+      var pt = t[p.name] || {}, total = 0, lines = [];
+      colorsFor(p.name, pt).forEach(function(c){
+        var parts = [], sub = 0;
+        sizesFor(pt).forEach(function(s){ var n=(pt[c]&&pt[c][s])||0; if(n){ parts.push(s+":"+n); sub+=n; } });
+        if (sub){ lines.push("  " + c + "  " + parts.join(" / ") + "（計" + sub + "）"); total += sub; }
+      });
+      if (total){ out.push("■ " + p.name + "（計" + total + "枚）"); out = out.concat(lines); out.push(""); }
+    });
+    if (out.length <= 2){ toast("集計する注文がありません"); return; }
+    copyText(out.join("\n").trim());
+  });
+  $("btn-csv").addEventListener("click", function(){
+    var rows = flatRows(); if (!rows.length){ toast("集計する注文がありません"); return; }
+    var lines = [["アイテム","カラー","サイズ","枚数"]].concat(rows), csv = "";
+    lines.forEach(function(r){ csv += r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(",") + "\r\n"; });
+    csv += "\r\n" + ['"お名前"','"入金"','"内容"','"金額"','"メモ"'].join(",") + "\r\n";
+    state.orders.forEach(function(o){
+      var body = o.items.map(function(it){ return it.product+" "+it.color+" "+it.size+" x"+it.qty; }).join(" / ");
+      csv += [o.name, o.paid?"済":"未", body, orderTotal(o), o.memo||""].map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(",") + "\r\n";
+    });
+    var blob = new Blob(["\uFEFF" + csv], { type: "text/csv" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "VSAP集計_" + new Date().toISOString().slice(0,10) + ".csv"; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  // ---- バックアップ ----
+  $("btn-backup").addEventListener("click", function(){
+    var blob = new Blob([JSON.stringify(state, null, 1)], { type: "application/json" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "VSAP集計バックアップ_" + new Date().toISOString().slice(0,10) + ".json"; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+  $("btn-restore").addEventListener("click", function(){ $("restore-file").click(); });
+  $("restore-file").addEventListener("change", function(e){
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function(){
+      try {
+        var d = JSON.parse(r.result); if (!d || !Array.isArray(d.orders)) throw new Error("形式が違います");
+        if (!confirm("バックアップの " + d.orders.length + " 件で、今のデータを置き換えますか？")) return;
+        state = d; save(); render(); toast("読み込みました");
+      } catch(err){ alert("読み込めませんでした: " + err.message); }
+      $("restore-file").value = "";
+    };
+    r.readAsText(f);
+  });
+  $("btn-reset").addEventListener("click", function(){
+    if (!state.orders.length) return;
+    if (!confirm("すべての注文データを削除します。先にバックアップを保存しましたか？")) return;
+    state = { orders: [] }; save(); render();
+  });
+
+  function render(){ renderSummary(); renderOrders(); }
+  render();
+})();
+</script>
+</body>
+</html>
